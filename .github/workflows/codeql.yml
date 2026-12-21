@@ -8,6 +8,9 @@ on:
     - cron: "23 4 * * 1"
   workflow_dispatch:
 
+# Ruby (plugin code) is analyzed by codeql-ruby.yml, which only runs once
+# Ruby files exist, because CodeQL fails a language with no sources.
+
 permissions:
   contents: read
 
@@ -23,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, ruby]
+        language: [actions]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
