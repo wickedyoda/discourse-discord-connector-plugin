@@ -3,6 +3,10 @@
 class DiscourseDiscordConnectorLinksController < ::ApplicationController
   requires_plugin "discourse-discord-connector"
 
+  # ApplicationController already does this; stated again here so static
+  # analysis of the plugin on its own sees forgery protection explicitly.
+  protect_from_forgery with: :exception
+
   # Discourse exempts API-key requests from XHR and CSRF checks in
   # ApplicationController#check_xhr / #handle_unverified_request, so the bot
   # endpoints need no skips here.
