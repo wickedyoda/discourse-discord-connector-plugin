@@ -1,0 +1,28 @@
+# Ruby / Bundler
+.bundle/
+vendor/bundle/
+*.gem
+Gemfile.lock
+
+# Node (assets)
+node_modules/
+yarn.lock
+
+# Editors / OS
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Secrets and local env
+.env
+.env.*
+!.env.example
+/config/discourse.conf
+*.pem
+*.key
+
+# Logs and temp
+log/
+tmp/
+*.log
