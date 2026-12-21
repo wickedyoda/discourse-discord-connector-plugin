@@ -1,0 +1,6 @@
+en:
+  site_settings:
+    discourse_discord_connector_enabled: "Enable the Discord connector (account linking and the Discord bot)."
+    discourse_discord_connector_bot_token: "Discord bot token from the Discord Developer Portal. Secret; leave empty to disable the bot."
+    discourse_discord_connector_code_ttl_minutes: "How long a linking code stays valid, in minutes."
+    discourse_discord_connector_linked_role_id: "Optional Discord role id reserved for linked accounts (not applied yet; kept for role sync)."
