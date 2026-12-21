@@ -36,4 +36,13 @@ if [ -f plugin.rb ]; then
     done
 fi
 
+# Pure-Ruby unit tests (no Rails required).
+if [ -f tests/code_test.rb ]; then
+    if command -v ruby >/dev/null 2>&1; then
+        ruby tests/code_test.rb || fail "ruby tests/code_test.rb"
+    else
+        echo "ruby not installed; skipped tests/code_test.rb"
+    fi
+fi
+
 echo "repository checks ok"

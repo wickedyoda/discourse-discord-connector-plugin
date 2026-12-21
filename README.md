@@ -1,66 +1,103 @@
 # discourse-discord-connector-plugin
 
 A **Discourse plugin** plus a **Discord bot** that connects a Discord account to
-a Discourse account — and back — on a self-hosted forum. Users can link their
-Discord identity to their forum identity from either side, and the link is
-stored once, in Discourse.
+a Discourse account — and back — on a self-hosted forum. Either side can start
+the link; either side can end it; the link lives once, in Discourse.
 
-> **Status: scaffolding.** Repository protection and CI are live. The plugin and
-> bot code land after the design is approved (see the design note in `docs/`).
+Licence: **GPL-3.0-or-later**.
 
-## What it will do
+> **Status: 0.2.0 — core account linking (server side + bot).** Frontend UI for
+> the forum user page and role sync are next.
 
-- Link a Discourse user ⇄ Discord user (from the forum, or from Discord).
-- Keep the mapping in Discourse (source of truth) and expose it to the bot.
-- Build on Discourse core's built-in Discord OAuth login
-  (`provider_name: "discord"`), so no extra OAuth dance is required from users.
-- Extensible: role/group sync and announcements are add-ons on top of the link.
+## What it does
 
-## Architecture reference
+- **Link from the forum** — a logged-in forum user generates a one-time code
+  (`POST /discourse-discord-connector/codes`) and types it into Discord with
+  `/link <code>`.
+- **Link from Discord** — a Discord user runs `/link` with no code, gets a
+  one-time code from the bot, and enters it on the forum.
+- **Unlink from either side** — forum user endpoint or `/unlink` in Discord.
+- **One-to-one by construction** — one forum user per Discord account and one
+  Discord account per forum user, enforced by unique indexes and re-checked in
+  transactions (a code can be used exactly once).
+- Codes are 8 characters from an unambiguous alphabet (`ABCD-EFGH`), valid for
+  10 minutes by default (setting), stored uppercase and matched however the
+  user types them.
 
-The approach follows the
-[Discord Bot Construction Kit](https://meta.discourse.org/t/discord-bot-construction-kit/122530)
-(`merefield/discourse-discord-bot`): the Discord bot runs inside the Discourse
-plugin process (Ruby, `discordrb`) and reads/writes Discourse through its own
-models and jobs, so one deployment runs both halves. Trade-off: a single
-`./launcher rebuild app` deploys everything, but the bot's lifetime is tied to
-the app container.
-
-## Planned layout
+## Layout
 
 | Path | Purpose |
 | --- | --- |
-| `plugin.rb` | Discourse plugin entry point (name, version, settings, hooks) |
-| `app/` | controllers, jobs, serializers |
-| `config/settings.yml` | site settings (Discord client id/secret, bot token, guild id) |
-| `lib/` | Discord bot process and linking service |
-| `assets/` | admin + user UI (connect / disconnect buttons, status) |
-| `spec/` | plugin specs (request + service) |
-| `docs/` | design notes |
-| `.github/` | CI: validation, secret scan, workflow scan, CodeQL, dependency review |
+| `plugin.rb` | Plugin metadata, routes, user-cleanup hook, bot start |
+| `lib/discourse_discord_connector/code.rb` | Code generation/normalisation (`ABCD-EFGH`) |
+| `lib/discourse_discord_connector/linker.rb` | All linking rules: issue, consume, unlink, lookup |
+| `lib/discourse_discord_connector/bot.rb` | discordrb bot: `/link`, `/unlink`, `/linkstatus` |
+| `app/models/discourse_discord_connector_link.rb` | The mapping (`user_id` ⇄ `discord_user_id`) |
+| `app/models/discourse_discord_connector_link_code.rb` | One-time codes (`origin`: discourse \| discord) |
+| `app/controllers/discourse_discord_connector_links_controller.rb` | JSON endpoints |
+| `config/settings.yml` | Site settings |
+| `db/migrate/*` | Tables + unique indexes |
+| `tests/code_test.rb` | Pure-Ruby minitest for the code helpers |
 
-## Configuration the deployer will provide (later)
+## HTTP API (all JSON, prefix `/discourse-discord-connector`)
 
-| Setting | Where it comes from |
-| --- | --- |
-| Discord OAuth client id / secret | Discord Developer Portal → your app → OAuth2 |
-| Bot token | Discord Developer Portal → your app → Bot |
-| Guild (server) id | Discord, with Developer Mode on |
-| Linked role id (optional) | Role granted on linking or on membership sync |
+Forum user endpoints (require a logged-in session or user API key):
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| GET | `/me` | — | `{ linked, user, discord, linked_via, linked_at }` |
+| POST | `/codes` | — | `{ code: "ABCD-EFGH", expires_at, expires_in_seconds }` |
+| POST | `/codes/consume` | `code` | Link the current user to the Discord user who owns the code |
+| DELETE | `/me` | — | `204` |
+
+Discord bot endpoints (require an **admin** API key: `Api-Key` + `Api-Username`):
+
+| Method | Path | Body | Result |
+| --- | --- | --- | --- |
+| POST | `/bot/codes` | `discord_user_id`, `discord_username` | `{ code, expires_at, expires_in_seconds }` |
+| POST | `/bot/links` | `code`, `discord_user_id`, `discord_username` | `{ linked: true, user, discord, … }` |
+| GET | `/bot/links?discord_user_id=` | — | `{ linked, user, discord, … }` |
+| DELETE | `/bot/links` | `discord_user_id` | `{ removed: N }` |
+
+Errors: `422`/`409`/`410`/`404` with `{ error: "<symbol>", message: "…" }` —
+`code_invalid`, `code_used`, `code_expired`, `user_already_linked`,
+`discord_already_linked`, `discord_mismatch`, `discord_id_required`.
+
+## Discord bot
+
+Runs inside the Discourse process (construction-kit style) when the plugin is
+enabled and a bot token is set; failures are logged and never block boot.
+
+- `/link` — no code: issues a code to enter on the forum
+- `/link <code>` — consumes a forum-issued code, links your Discord account
+- `/unlink` — removes the link
+- `/linkstatus` — shows the linked forum username
+
+## Site settings
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `discourse_discord_connector_enabled` | `false` | Master switch |
+| `discourse_discord_connector_bot_token` | empty | Secret; bot runs only when set |
+| `discourse_discord_connector_code_ttl_minutes` | `10` | 1–60 |
+| `discourse_discord_connector_linked_role_id` | empty | Reserved for role sync |
+
+## Install (on the forum server)
+
+```sh
+cd /var/www/discourse/plugins
+git clone https://github.com/wickedyoda/discourse-discord-connector-plugin.git
+cd /var/www/discourse && su discourse -c 'bundle exec rake db:migrate'
+# then rebuild the app so plugin code is loaded:
+/var/discourse/launcher rebuild app
+```
 
 ## Development
 
-Every PR runs validation. See `.github/workflows/`:
-
-- **Lint and security** — repository checks, shell syntax, actionlint, gitleaks,
-  zizmor
-- **CodeQL** — `actions` and `ruby` analysis, alerting into code scanning
-- **Dependency review** — blocks PRs that introduce high-severity vulnerable
-  dependencies
-- **Dependabot** — weekly bumps for actions and bundler
-
-Locally:
+Every PR runs validation (`.github/workflows/`): repository checks + shellcheck
++ `ruby -c` + minitest (`ruby tests/code_test.rb`), actionlint, gitleaks,
+zizmor, CodeQL (actions; ruby once `.rb` exists), dependency review.
 
 ```sh
-sh .github/scripts/validate.sh
+ruby tests/code_test.rb
 ```

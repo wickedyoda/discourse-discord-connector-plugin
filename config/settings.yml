@@ -1,0 +1,16 @@
+plugins:
+  discourse_discord_connector_enabled:
+    default: false
+    client: true
+
+  discourse_discord_connector_bot_token:
+    default: ""
+    secret: true
+
+  discourse_discord_connector_code_ttl_minutes:
+    default: 10
+    min: 1
+    max: 60
+
+  discourse_discord_connector_linked_role_id:
+    default: ""
