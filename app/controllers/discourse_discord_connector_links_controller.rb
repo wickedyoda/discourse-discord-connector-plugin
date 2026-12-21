@@ -3,8 +3,9 @@
 class DiscourseDiscordConnectorLinksController < ::ApplicationController
   requires_plugin "discourse-discord-connector"
 
-  skip_before_action :check_xhr, only: %i[bot_create_code bot_lookup bot_create_link bot_destroy_link]
-  skip_before_action :verify_authenticity_token, only: %i[bot_create_code bot_lookup bot_create_link bot_destroy_link]
+  # Discourse exempts API-key requests from XHR and CSRF checks in
+  # ApplicationController#check_xhr / #handle_unverified_request, so the bot
+  # endpoints need no skips here.
 
   before_action :ensure_logged_in, except: %i[bot_create_code bot_lookup bot_create_link bot_destroy_link]
   before_action :ensure_bot_access, only: %i[bot_create_code bot_lookup bot_create_link bot_destroy_link]
